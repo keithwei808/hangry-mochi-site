@@ -79,7 +79,7 @@ select{width:100%;font:inherit;padding:10px 12px;border-radius:14px;border:1.5px
   <div id="runList"></div>
   <p id="noRuns" class="muted">No Live run right now. This page checks every 10 seconds, so keep it open.</p>
   <div class="card" id="aheadCard">
-    <h2 style="margin-top:0">🎙️ Record a mile cheer</h2>
+    <h2 style="margin-top:0">🎙️ Record a mile voice cheer</h2>
     <p class="muted">Pick a runner and a mile. It plays in their ears when they reach that mile on race day (or a run of 13+ miles). If they don't get that far, they hear it after the run.</p>
     <label for="aheadCrew">Crew</label><select id="aheadCrew"></select>
     <label for="aheadTo">Runner</label><select id="aheadTo"></select>
@@ -121,7 +121,7 @@ const sb = supabase.createClient('https://pubaundotfgqdvaetqam.supabase.co', 'sb
 const $ = (id) => document.getElementById(id);
 // iPhone visitors: offer the app (one link works for everyone, Kirk Nov 17). Swap to the App Store
 // link once 1.0 is released.
-const GET_APP = 'https://testflight.apple.com/join/rQhQy5m3';
+const GET_APP = 'https://apps.apple.com/app/id6829018758';
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) { $('appBanner').classList.remove('hidden'); $('getApp').href = GET_APP; }
 // Current pace (Rachel, Nov 17): newest distance vs one 45 s – 4 min older; same rules as the app.
 const hist = {};
