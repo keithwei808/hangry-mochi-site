@@ -132,7 +132,19 @@ const MILE = 1609.344, VOICE_MAX_S = 30, VOICE_WAIT_MS = 30000, RATE = 16000; //
 let me = null, myName = 'A fan', crews = [], current = null, channel = null, names = {}, progress = {}, picked = null;
 let pollRuns = null, pollLanes = null;
 
-function show(id) { ['signin', 'code', 'runs', 'watch'].forEach((s) => $(s).classList.toggle('hidden', s !== id)); }
+function show(id) {
+  // Leaving a page while recording: stop and throw the clip away (Nicole, Nov 21: it kept recording
+  // after she went back and came back to the run).
+  cancelRec(); try { stopPreview(); } catch {}
+  ['signin', 'code', 'runs', 'watch'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
+}
+function cancelRec() {
+  try { if (!rec) return; } catch { return; } // (before the recorder exists)
+  const r = rec; rec = null; clearInterval(r.timer);
+  try { r.src.disconnect(); r.node.disconnect(); r.stream.getTracks().forEach((t) => t.stop()); r.ctx.close(); } catch {}
+  $('recState').textContent = ''; $('recBtn').textContent = 'Record';
+  try { renderPicked(); } catch {}
+}
 function msg(el, text, ok) { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); }
 const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) { $('fancode').value = urlCode.toUpperCase(); $('upCode').value = urlCode.toUpperCase(); }
@@ -289,7 +301,11 @@ function renderLanes() {
     const now = pace ? currentPace(id) : 0;
     who.querySelector('.sub').textContent = miles + ' mi' + (now ? ' · now ' + paceText(now) : '') + (pace ? ' · ' + paceText(pace) + ' avg' : '') + (p.finished ? ' · finished 🏁' : '');
     who.querySelector('i').style.width = Math.min(100, goal ? (p.meters / goal) * 100 : 0) + '%';
-    who.onclick = () => { if (id !== me) { picked = id; renderPicked(); renderLanes(); } };
+    who.onclick = () => {
+      // Find them on the map (Nicole, Nov 21: the map showed only the course, Kirk was off to the side).
+      if (map && mapPts[id]) { map.setView(mapPts[id], 15); $('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      if (id !== me) { picked = id; renderPicked(); renderLanes(); }
+    };
     lane.append(who);
     if (id !== me && !over && current.started_at && !p.finished) {
       const b = document.createElement('button'); b.className = 'small'; b.textContent = '📣 Cheer'; b.onclick = (e) => { e.stopPropagation(); cheer(id, b); };
@@ -322,8 +338,16 @@ async function loadPassed() {
     (data || []).forEach((r) => (r.run_participants || []).forEach((p) => { passedMiles[p.user_id] = Math.max(passedMiles[p.user_id] || 0, Math.floor((Number(p.distance_m) || 0) / MILE)); }));
   }
   const to = $('aheadTo').value, gone = passedMiles[to] || 0;
-  [...$('aheadMile').options].forEach((o) => { const m = Number(o.value) || 0; o.disabled = m > 0 && m <= gone; o.textContent = m ? 'Mile ' + m + (m <= gone ? ' (already passed)' : '') : o.textContent; });
-  if ((Number($('aheadMile').value) || 0) && Number($('aheadMile').value) <= gone) $('aheadMile').value = '';
+  // At most 1 mile voice cheer per fan and 3 per mile for each runner (Kirk, Nov 21; migration 044).
+  let counts = {};
+  if (crew && to) {
+    const { data: c, error } = await sb.rpc('mile_cheer_counts', { p_crew: crew, p_to: to });
+    if (!error) (c || []).forEach((r) => (counts[r.at_mile] = r));
+  }
+  const why = (m) => (m <= gone ? 'already passed' : counts[m] && counts[m].mine > 0 ? 'you left one' : counts[m] && counts[m].n >= 3 ? 'full: 3 cheers' : '');
+  [...$('aheadMile').options].forEach((o) => { const m = Number(o.value) || 0; if (!m) return; const w = why(m); o.disabled = !!w; o.textContent = 'Mile ' + m + (w ? ' (' + w + ')' : ''); });
+  const cur = Number($('aheadMile').value) || 0;
+  if (cur && why(cur)) $('aheadMile').value = '';
   renderPicked();
 }
 setInterval(() => { if (voiceMode === 'ahead' && !$('aheadCard').classList.contains('hidden')) loadPassed(); }, 30000);
@@ -432,14 +456,20 @@ async function sendAhead() {
   const up = await sb.storage.from('voice-cheers').upload(path, wavBlob, { contentType: 'audio/wav' });
   const row = up.error ? up : await sb.from('voice_cheers').insert({ crew_id: a.crew, run_id: null, from_user: me, to_user: a.to, path, at_mile: a.mile });
   $('sendBtn').disabled = false;
-  if (row.error) return msg($('voiceMsg'), "Couldn't save it. Check your signal and tap Send again.");
+  if (row.error) {
+    if (!up.error) sb.storage.from('voice-cheers').remove([path]);
+    const t = /mile_cheer_mine/.test(row.error.message) ? 'You already have a voice cheer for that mile.' : /mile_cheer_full/.test(row.error.message) ? 'That mile already has 3 voice cheers. Pick another mile.' : "Couldn't save it. Check your signal and tap Send again.";
+    loadPassed();
+    return msg($('voiceMsg'), t);
+  }
   wavBlob = null; $('preview').classList.add('hidden'); msg($('voiceMsg'), '✓ Saved! It plays for ' + names[a.to] + ' at mile ' + a.mile + '.', true);
+  loadPassed();
 }
 
 // ---------- fan map: the course (Seattle Marathon) + where each runner is ----------
 // Runners who turned on live location show where they are; everyone else is placed along the
 // course by their distance ("~"), so nobody's position is shared without their say-so.
-let map = null, layer = null, course = null;
+let map = null, layer = null, course = null, mapPts = {};
 async function setupMap(run) {
   $('map').classList.add('hidden'); $('mapNote').classList.add('hidden');
   if (map) { map.remove(); map = null; }
@@ -481,11 +511,12 @@ function updateMap() {
       map.fitBounds(line.getBounds(), { padding: [10, 10] });
     } else map.setView(pts[0].at, 14);
     layer = L.layerGroup().addTo(map);
-    $('mapNote').textContent = 'Exact spots are runners sharing their location. "~" = placed by distance along the course (approximate).';
+    $('mapNote').textContent = 'Tap a runner below to find them on the map. Exact spots are runners sharing their location. "~" = placed by distance along the course (approximate).';
     $('mapNote').classList.remove('hidden');
     setTimeout(() => map.invalidateSize(), 50);
   }
   layer.clearLayers();
+  mapPts = {}; pts.forEach((q) => (mapPts[q.id] = q.at));
   pts.forEach((q) => L.marker(q.at, { icon: L.divIcon({ className: '', html: '<span class="dot' + (q.est ? ' est' : '') + '">' + escapeHtml(names[q.id]) + (q.est ? ' ~' : '') + '</span>', iconAnchor: [10, 10] }) }).addTo(layer));
 }
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
