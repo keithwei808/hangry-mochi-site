@@ -496,7 +496,8 @@ function updateMap() {
   const pts = [];
   Object.keys(progress).filter((id) => names[id]).forEach((id) => {
     const p = progress[id];
-    if (p.lat != null && p.lng != null && Date.now() - p.locAt < 3 * 60 * 1000) pts.push({ id, at: [p.lat, p.lng], est: false });
+    const age = Date.now() - p.locAt; // exact for 3 min, then "~" until 15 min (server erases it then)
+    if (!p.finished && current.status !== 'finished' && p.lat != null && p.lng != null && age < 15 * 60 * 1000) pts.push({ id, at: [p.lat, p.lng], est: age >= 3 * 60 * 1000 });
     else if (course && p.meters > 0 && (!p.goal || p.goal >= 40000)) pts.push({ id, at: alongCourse(p.meters), est: true });
   });
   if (!course && !pts.length) return;
