@@ -345,7 +345,7 @@ async function loadPassed() {
     if (!error) (c || []).forEach((r) => (counts[r.at_mile] = r));
   }
   const why = (m) => (m <= gone ? 'already passed' : counts[m] && counts[m].mine > 0 ? 'you left one' : counts[m] && counts[m].n >= 3 ? 'full: 3 cheers' : '');
-  [...$('aheadMile').options].forEach((o) => { const m = Number(o.value) || 0; if (!m) return; const w = why(m); o.disabled = !!w; o.textContent = 'Mile ' + m + (w ? ' (' + w + ')' : ''); });
+  [...$('aheadMile').options].forEach((o) => { const m = Number(o.value) || 0; if (!m) return; const w = why(m); o.disabled = !!w; o.textContent = 'Mile ' + m + (w ? ' (' + w + ')' : counts[m] && counts[m].n ? ' · ' + counts[m].n + '/3 waiting' : ''); });
   const cur = Number($('aheadMile').value) || 0;
   if (cur && why(cur)) $('aheadMile').value = '';
   renderPicked();
