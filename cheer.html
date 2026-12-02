@@ -47,7 +47,8 @@ select{width:100%;font:inherit;padding:10px 12px;border-radius:14px;border:1.5px
     <button class="tab" id="tabIn" role="tab" aria-selected="false">I have an account</button>
   </div>
   <div class="card" id="upCard">
-    <label for="name">Your first name</label><input id="name" autocomplete="given-name" placeholder="e.g. Nicole">
+    <label for="name">First name</label><input id="name" autocomplete="given-name" placeholder="e.g. John">
+    <label for="lastName">Last name <span class="muted">(others see only the first letter)</span></label><input id="lastName" autocomplete="family-name" placeholder="e.g. Doe">
     <label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
     <label for="pw">Create a password (8+ characters)</label><input id="pw" type="password" autocomplete="new-password">
     <label for="upCode">Fan code from your runner</label><input id="upCode" autocapitalize="characters" placeholder="e.g. 971D50E04D">
@@ -160,8 +161,8 @@ $('tabIn').onclick = () => tab(false);
 const okEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 $('upBtn').onclick = async () => {
-  const name = $('name').value.trim(), email = $('email').value.trim(), password = $('pw').value, code = $('upCode').value.trim();
-  if (!name) return msg($('upMsg'), 'Add your first name, so runners know who cheered.');
+  const name = $('name').value.trim(), last = $('lastName').value.trim(), email = $('email').value.trim(), password = $('pw').value, code = $('upCode').value.trim();
+  if (!name || !last) return msg($('upMsg'), 'Add your first and last name. Runners see your first name and last initial.');
   if (!okEmail(email) || password.length < 8) return msg($('upMsg'), 'Add your email and a password of 8 or more characters.');
   if (!code) return msg($('upMsg'), 'Add the fan code your runner sent you.');
   $('upBtn').disabled = true;
@@ -173,7 +174,8 @@ $('upBtn').onclick = async () => {
   }
   if (error) { $('upBtn').disabled = false; return msg($('upMsg'), "That didn't work. Check your email and try again."); }
   const { data } = await sb.auth.getUser();
-  if (data.user) await sb.from('profiles').update({ display_name: name }).eq('id', data.user.id);
+  // First + last name: everyone sees "First L.", the last name stays private (050, Dec 2).
+  if (data.user) await sb.rpc('set_my_name', { p_first: name, p_last: last });
   me = data.user && data.user.id;
   const joined = await joinCode(code, $('upMsg'));
   $('upBtn').disabled = false;
@@ -318,8 +320,14 @@ function renderLanes() {
 
 async function cheer(to, btn) {
   btn.disabled = true;
+  // Save first: past 15 cheers to the same runner in 15 minutes, nothing is sent (Dec 2).
+  const { data } = await sb.rpc('send_cheer', { p_run: current.id, p_to: to });
+  if (data && data.limited) {
+    const min = Math.max(1, Math.ceil((data.retry_s || 60) / 60));
+    btn.textContent = 'Again in ' + min + ' min'; setTimeout(() => { btn.textContent = '📣 Cheer'; btn.disabled = false; }, 4000);
+    return;
+  }
   await channel.send({ type: 'broadcast', event: 'cheer', payload: { to, from: me, fromName: myName } });
-  sb.rpc('send_cheer', { p_run: current.id, p_to: to });
   btn.textContent = '✓ Cheered'; setTimeout(() => { btn.textContent = '📣 Cheer'; btn.disabled = false; }, 2500);
 }
 
