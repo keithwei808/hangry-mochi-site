@@ -320,7 +320,7 @@ function renderLanes() {
 
 async function cheer(to, btn) {
   btn.disabled = true;
-  // Save first: past 15 cheers to the same runner in 15 minutes, nothing is sent (Dec 2).
+  // Save first: past 10 cheers to the same runner in 5 minutes, nothing is sent (Dec 2).
   const { data } = await sb.rpc('send_cheer', { p_run: current.id, p_to: to });
   if (data && data.limited) {
     const min = Math.max(1, Math.ceil((data.retry_s || 60) / 60));
@@ -448,9 +448,13 @@ $('sendBtn').onclick = async () => {
   const { error } = await sb.storage.from('voice-cheers').upload(path, wavBlob, { contentType: 'audio/wav' });
   $('sendBtn').disabled = false;
   if (error) return msg($('voiceMsg'), "Couldn't send it. Check your signal and tap Send again.");
+  // Save first (kept 7 days): the database refuses past 3 voice cheers to one runner in 20 minutes,
+  // or within 30 seconds of the last one, and then nothing is sent live (Kirk, Dec 2).
+  const saved = await sb.from('voice_cheers').insert({ crew_id: current.crew_id, run_id: current.id, from_user: me, to_user: to, path });
+  const lim = String((saved.error && saved.error.message) || '').match(/voice_(wait|limit):(\d+)/);
+  if (lim) return msg($('voiceMsg'), lim[1] === 'wait' ? 'Give them a moment: you can send another voice cheer in ' + lim[2] + ' s.' : "That's 3 voice cheers in 20 minutes. You can send another in " + Math.max(1, Math.ceil(Number(lim[2]) / 60)) + ' min. Tap cheers are unlimited.');
   await channel.send({ type: 'broadcast', event: 'voice', payload: { to, from: me, fromName: myName, path } });
   sb.rpc('send_cheer', { p_run: current.id, p_to: to });
-  sb.from('voice_cheers').insert({ crew_id: current.crew_id, run_id: current.id, from_user: me, to_user: to, path }).then(() => {}); // kept 7 days
   try { const m = JSON.parse(localStorage.getItem('hm.voice.' + current.id) || '{}'); m[to] = Date.now(); localStorage.setItem('hm.voice.' + current.id, JSON.stringify(m)); } catch {}
   try { const k = 'hm.voiceTimes.' + current.id, t = JSON.parse(localStorage.getItem(k) || '{}'); t[to] = (t[to] || []).filter((x) => x + 1200000 > Date.now()).concat(Date.now()); localStorage.setItem(k, JSON.stringify(t)); } catch {}
   wavBlob = null; $('preview').classList.add('hidden'); msg($('voiceMsg'), '✓ Sent to ' + names[to] + '!', true); renderPicked();
