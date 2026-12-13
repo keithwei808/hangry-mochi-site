@@ -80,7 +80,7 @@ select{width:100%;font:inherit;padding:10px 12px;border-radius:14px;border:1.5px
   <div id="runList"></div>
   <p id="noRuns" class="muted">No Live run right now. This page checks every 10 seconds, so keep it open.</p>
   <div class="card" id="aheadCard">
-    <h2 style="margin-top:0">🎙️ Record a mile voice cheer</h2>
+    <h2 style="margin-top:0">🎙️ Pre-record a mile voice memo</h2>
     <p class="muted">Pick a runner and a mile. It plays in their ears when they reach that mile on race day (or a run of 13+ miles). If they don't get that far, they hear it after the run.</p>
     <label for="aheadCrew">Crew</label><select id="aheadCrew"></select>
     <label for="aheadTo">Runner</label><select id="aheadTo"></select>
@@ -97,7 +97,7 @@ select{width:100%;font:inherit;padding:10px 12px;border-radius:14px;border:1.5px
   <div id="map" class="hidden" role="img" aria-label="Course map with runners"></div>
   <p class="muted hidden" id="mapNote"></p>
   <div id="lanes"></div>
-  <div class="card" id="watchVoice"><h2 style="margin-top:0">🎙️ Voice cheer</h2><p class="muted">Tap a runner above, then record up to 30 seconds. Listen back, then send it. It plays over their music.</p><div id="watchSlot"></div></div>
+  <div class="card" id="watchVoice"><h2 style="margin-top:0">🎙️ Voice cheer</h2><p class="muted">Tap a runner above, then record up to 15 seconds. Listen back, then send it. It plays over their music.</p><div id="watchSlot"></div></div>
   <div id="voiceCard">
     <div class="row">
       <button id="recBtn" disabled>Record</button>
@@ -129,7 +129,7 @@ const hist = {};
 function noteDistance(id, m) { const l = hist[id] || (hist[id] = []); const last = l[l.length - 1]; if (last && m <= last.m) return; const t = Date.now(); l.push({ t, m }); while (l.length > 2 && t - l[0].t > 240000) l.shift(); }
 function currentPace(id) { const l = hist[id]; if (!l || l.length < 2) return 0; const b = l[l.length - 1]; if (Date.now() - b.t > 90000) return 0; const a = l.find((s) => b.t - s.t <= 240000); const secs = (b.t - a.t) / 1000, m = b.m - a.m; if (secs < 45 || m < 120) return 0; const spm = secs / (m / MILE); return spm >= 180 && spm <= 3600 ? spm : 0; }
 function paceText(spm) { const s = Math.round(spm); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '/mi'; }
-const MILE = 1609.344, VOICE_MAX_S = 30, VOICE_WAIT_MS = 30000, RATE = 16000; // 30 s of 16 kHz mono WAV ≈ 0.96 MB (bucket allows 1 MB)
+const MILE = 1609.344, VOICE_MAX_S = 15, VOICE_WAIT_MS = 30000, RATE = 16000; // 15 s of 16 kHz mono WAV ≈ 0.48 MB (bucket allows 1 MB). 15 s with a countdown (Kirk, Dec 13)
 let me = null, myName = 'A fan', crews = [], current = null, channel = null, names = {}, progress = {}, picked = null;
 let pollRuns = null, pollLanes = null;
 
@@ -266,6 +266,11 @@ async function watch(runId, title) {
   await setupMap(run);
   const { data: list } = await sb.from('crew_members').select('user_id, profiles(display_name)').eq('crew_id', run.crew_id);
   names = {}; (list || []).forEach((m) => (names[m.user_id] = (m.profiles && m.profiles.display_name) || 'Runner'));
+  // Race day: fans don't see runners who chose "Fans can watch me: Off" (062). Crewmates see everyone.
+  if (!names[me]) {
+    const { data: ev } = await sb.from('events').select('event_runners(user_id, fans_watch)').eq('run_id', runId).maybeSingle();
+    ((ev && ev.event_runners) || []).forEach((x) => { if (!x.fans_watch) delete names[x.user_id]; });
+  }
   channel = sb.channel('run:' + runId, { config: { presence: { key: 'watch:' + me } } });
   channel.on('broadcast', { event: 'progress' }, ({ payload }) => { progress[payload.userId] = { ...(progress[payload.userId] || {}), meters: payload.meters, finished: payload.finished }; noteDistance(payload.userId, payload.meters); renderLanes(); });
   channel.on('broadcast', { event: 'end' }, () => { current.status = 'finished'; renderLanes(); });
@@ -417,9 +422,12 @@ $('recBtn').onclick = async () => {
     src.connect(node); node.connect(ctx.destination);
     const started = Date.now();
     rec = { stream, ctx, node, src, chunks, started, timer: setInterval(() => {
-      const s = Math.floor((Date.now() - started) / 1000);
-      $('recState').textContent = '🔴 Recording ' + s + 's / 30s · tap to stop';
-      if (s >= VOICE_MAX_S) stopRec();
+      const ms = Date.now() - started, left = Math.max(0, Math.ceil(VOICE_MAX_S - ms / 1000));
+      // Countdown (canvas board M): red at 3 seconds left, a soft buzz where the phone supports it, auto-stop at 0.
+      $('recState').textContent = left + ' sec left · tap to stop';
+      $('recState').style.color = left <= 3 ? '#E5484D' : '';
+      if (left <= 3 && !rec.warned) { rec.warned = true; try { navigator.vibrate && navigator.vibrate(120); } catch {} }
+      if (ms >= VOICE_MAX_S * 1000) stopRec();
     }, 250) };
     $('recBtn').textContent = 'Stop'; $('recBtn').disabled = false; $('preview').classList.add('hidden'); $('voiceMsg').textContent = '';
   } catch { try { ctx.close(); } catch {} msg($('voiceMsg'), 'Allow the microphone for this page, then try again.'); }
