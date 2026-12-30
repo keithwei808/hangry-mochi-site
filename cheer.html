@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cheer on your crew · Hangry Mochi</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="momo.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
@@ -34,8 +34,16 @@ button:disabled{opacity:.45;cursor:default}
 select{width:100%;font:inherit;padding:10px 12px;border-radius:14px;border:1.5px solid #C9D3CD;background:#fff;color:var(--forest)}
 .runcard{background:#fff;border-radius:18px;padding:14px 16px;margin:10px 0;display:flex;justify-content:space-between;align-items:center;gap:12px}
 </style></head>
-<body><main>
-<header><div class="mochi" aria-hidden="true"></div><a href="./">Hangry Mochi</a></header>
+<body>
+<header class="nav"><div class="wrap">
+  <a class="brand" href="./"><img src="momo.png" alt="">Hangry Mochi</a>
+  <div class="links">
+    <a class="hide-sm" href="./#how">How it works</a>
+    <a class="hide-sm" href="support.html">Support</a>
+    <a class="store" href="https://apps.apple.com/us/app/hangry-mochi/id6829018758?itscg=30200&amp;itsct=apps_box_badge&amp;mttnsubad=6829018758" style="display:inline-block;line-height:0"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us?releaseDate=1795046400" alt="Download on the App Store" style="height:40px;width:auto;vertical-align:middle;object-fit:contain"></a>
+  </div>
+</div></header>
+<main>
 <div class="card hidden" id="appBanner"><b>On an iPhone with the app?</b> Watch, cheer and see the map right in Hangry Mochi.
   <div class="row" style="margin-top:10px"><a id="openApp" href="hangrymochi://"><button class="small">Open in the app</button></a><a id="getApp" href="#"><button class="small ghost">Get the app</button></a></div></div>
 
@@ -113,6 +121,7 @@ select{width:100%;font:inherit;padding:10px 12px;border-radius:14px;border:1.5px
 </section>
 
 <nav><a href="./">Home</a><a href="privacy.html">Privacy policy</a><a href="support.html">Support</a></nav>
+<p class="muted">© 2026 Studio KCW LLC · <a href="mailto:support@hangrymochi.com">support@hangrymochi.com</a></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
